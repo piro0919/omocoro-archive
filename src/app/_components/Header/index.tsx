@@ -1,12 +1,4 @@
 import {
-  arrow,
-  FloatingArrow,
-  useClick,
-  useFloating,
-  useInteractions,
-} from "@floating-ui/react";
-import { zodResolver } from "@hookform/resolvers/zod";
-import {
   IconCalendar,
   IconCategory,
   IconHome,
@@ -15,24 +7,35 @@ import {
   IconSettings,
   IconX,
 } from "@tabler/icons-react";
-import { motion } from "framer-motion";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type ComponentType,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { useOnClickOutside } from "usehooks-ts";
-import z from "zod";
+import { type DateRangePopoverProps } from "../DateRangePopover";
 import MobileDateRange from "../MobileDateRange";
 import MobileSearch from "../MobileSearch";
 import styles from "./style.module.css";
 
-const schema = z.object({
-  keyword: z.string(),
-});
+type SearchForm = {
+  keyword: string;
+};
 
-type Schema = z.infer<typeof schema>;
+// The popover brings a positioning library that nothing else needs, so it loads
+// when the pointer or the focus gets to its button.
+const loadDateRangePopover = async (): Promise<
+  ComponentType<DateRangePopoverProps>
+> => (await import("../DateRangePopover")).default;
+const DateRangePopover = dynamic(loadDateRangePopover);
 
 export default function Header(): React.JSX.Element {
   const pathname = usePathname();
@@ -42,26 +45,14 @@ export default function Header(): React.JSX.Element {
       .withDefault("")
       .withOptions({ history: "push", scroll: true }),
   );
-  const methods = useForm<Schema>({
+  const methods = useForm<SearchForm>({
     defaultValues: {
       keyword,
     },
-    resolver: zodResolver(schema),
   });
   const { handleSubmit, register, setValue } = methods;
   const [isOpen, setIsOpen] = useState(false);
-  const arrowRef = useRef(null);
-  const { context, floatingStyles, refs } = useFloating({
-    middleware: [
-      arrow({
-        element: arrowRef,
-      }),
-    ],
-    onOpenChange: setIsOpen,
-    open: isOpen,
-  });
-  const click = useClick(context);
-  const { getFloatingProps, getReferenceProps } = useInteractions([click]);
+  const calendarButtonRef = useRef<HTMLButtonElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const handleClickOutside = (): void => {
     setIsOpen(false);
@@ -110,20 +101,7 @@ export default function Header(): React.JSX.Element {
     <>
       <header className={styles.header}>
         <div className={styles.inner}>
-          <motion.div
-            animate={{
-              scale: 1,
-            }}
-            initial={{
-              scale: 0,
-            }}
-            transition={{
-              delay: 0.25,
-              duration: 0.25,
-              ease: "backOut",
-            }}
-            className={styles.link}
-          >
+          <div className={styles.link}>
             <Link href="/">
               <div className={styles.logo}>
                 <Image
@@ -134,7 +112,7 @@ export default function Header(): React.JSX.Element {
                 />
               </div>
             </Link>
-          </motion.div>
+          </div>
           {pathname === "/" ? (
             <form
               // eslint-disable-next-line @typescript-eslint/no-misused-promises
@@ -191,53 +169,21 @@ export default function Header(): React.JSX.Element {
                 <button
                   aria-label="日付で絞り込む"
                   className={styles.calendarButton}
-                  ref={refs.setReference}
-                  {...getReferenceProps()}
+                  onClick={() => setIsOpen((prev) => !prev)}
+                  onFocus={() => void loadDateRangePopover()}
+                  onPointerEnter={() => void loadDateRangePopover()}
+                  ref={calendarButtonRef}
                 >
                   <IconCalendar size={21} />
                 </button>
                 {isOpen ? (
-                  <div
-                    ref={refs.setFloating}
-                    style={floatingStyles}
-                    {...getFloatingProps()}
-                    className={styles.floating}
-                  >
-                    <FloatingArrow
-                      context={context}
-                      fill="hsl(from var(--card) h s l)"
-                      ref={arrowRef}
-                      stroke="hsl(from var(--border) h s l)"
-                      strokeWidth={1}
-                    />
-                    <input
-                      aria-label="開始日"
-                      className={styles.input}
-                      onChange={(e) => setFromDate(e.target.value)}
-                      type="date"
-                      value={fromDate}
-                    />
-                    <span className={styles.separator}>〜</span>
-                    <input
-                      aria-label="終了日"
-                      className={styles.input}
-                      onChange={(e) => setToDate(e.target.value)}
-                      type="date"
-                      value={toDate}
-                    />
-                    <button
-                      onClick={() => {
-                        setFromDate("");
-                        setToDate("");
-                      }}
-                      aria-label="日付の絞り込みを消す"
-                      className={styles.clearButton2}
-                      disabled={!fromDate && !toDate}
-                      type="button"
-                    >
-                      <IconX size={18} />
-                    </button>
-                  </div>
+                  <DateRangePopover
+                    fromDate={fromDate}
+                    referenceRef={calendarButtonRef}
+                    setFromDate={setFromDate}
+                    setToDate={setToDate}
+                    toDate={toDate}
+                  />
                 ) : null}
               </div>
             </div>
@@ -274,21 +220,8 @@ export default function Header(): React.JSX.Element {
           </nav>
         </div>
         {pathname === "/" ? (
-          <motion.div
-            transition={{
-              ease: "easeInOut",
-            }}
-            variants={{
-              active: {
-                y: -60,
-              },
-              inactive: {
-                y: -120,
-              },
-            }}
-            animate={isMobileSearchOpen ? "active" : "inactive"}
-            className={styles.mobileSearch}
-            initial="inactive"
+          <div
+            className={`${styles.mobileSearch} ${isMobileSearchOpen ? styles.drawerOpen : ""}`}
             ref={ref2}
           >
             <FormProvider {...methods}>
@@ -297,24 +230,11 @@ export default function Header(): React.JSX.Element {
                 onClose={() => setIsMobileSearchOpen(false)}
               />
             </FormProvider>
-          </motion.div>
+          </div>
         ) : null}
         {pathname === "/" ? (
-          <motion.div
-            transition={{
-              ease: "easeInOut",
-            }}
-            variants={{
-              active: {
-                y: -60,
-              },
-              inactive: {
-                y: -120,
-              },
-            }}
-            animate={isMobileDateRangeOpen ? "active" : "inactive"}
-            className={styles.mobileDateRange}
-            initial="inactive"
+          <div
+            className={`${styles.mobileDateRange} ${isMobileDateRangeOpen ? styles.drawerOpen : ""}`}
             ref={ref3}
           >
             <MobileDateRange
@@ -324,7 +244,7 @@ export default function Header(): React.JSX.Element {
               setToDate={setToDate}
               toDate={toDate}
             />
-          </motion.div>
+          </div>
         ) : null}
       </header>
     </>

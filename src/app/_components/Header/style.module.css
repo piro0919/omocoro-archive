@@ -21,6 +21,19 @@
   }
 }
 
+.link {
+  /* 緩急は framer-motion の backOut と同じ値。少し行き過ぎてから戻る。 */
+  animation: logo-in 0.25s cubic-bezier(0.33, 1.53, 0.69, 0.99) 0.25s backwards;
+}
+
+@keyframes logo-in {
+  /* 終わりは書かず、もとの大きさに戻す。 */
+
+  from {
+    transform: scale(0);
+  }
+}
+
 .logo {
   --logo-height: min(36px, 7.2dvw);
 
@@ -52,8 +65,7 @@
   padding: 3px 0 3px 12px;
 }
 
-.clearButton,
-.clearButton2 {
+.clearButton {
   align-items: center;
   display: flex;
   justify-content: center;
@@ -62,10 +74,6 @@
 
 .clearButton:disabled {
   opacity: 0;
-}
-
-.clearButton2:disabled {
-  opacity: 0.5;
 }
 
 .submitButton {
@@ -142,31 +150,15 @@
   }
 }
 
-.floating {
-  align-items: center;
-  background: hsl(from var(--card) h s l);
-  border: 1px solid hsl(from var(--border) h s l);
-  border-radius: 6px;
-  display: flex;
-  gap: 6px;
-  padding: 12px;
-  top: 12px !important;
-  z-index: 100;
-
-  @media (width < 740px) {
-    display: none;
-  }
+.mobileSearch,
+.mobileDateRange {
+  transform: translateY(-120px);
+  transition: transform 0.3s ease-in-out;
 }
 
-.separator {
-  font-size: 1.4rem;
-}
-
-.input {
-  border: 1px solid hsl(from var(--border) h s l);
-  border-radius: 6px;
-  font-size: 1.4rem;
-  padding: 6px 12px;
+.mobileSearch.drawerOpen,
+.mobileDateRange.drawerOpen {
+  transform: translateY(-60px);
 }
 
 .mobileSearch {
