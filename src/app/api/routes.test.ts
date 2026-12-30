@@ -15,7 +15,7 @@ before(() => {
 
   // prisma-client picks up a client that is already on the global object.
   Object.assign(globalThis, {
-    prisma: { article: { findMany } },
+    prisma: { article: { findMany }, writer: { findMany } },
   });
 });
 
@@ -28,5 +28,19 @@ describe("GET /api/articles", () => {
       { publishedAt: "desc" },
       { id: "desc" },
     ]);
+  });
+});
+
+describe("GET /api/writers", () => {
+  test("lets the CDN keep the response", async () => {
+    const { GET } = await import("./writers/route");
+    const response = await GET(
+      new NextRequest("http://localhost/api/writers?isNotMovie=true"),
+    );
+
+    assert.equal(
+      response.headers.get("Cache-Control"),
+      "public, s-maxage=600, stale-while-revalidate=3600",
+    );
   });
 });

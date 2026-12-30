@@ -1,4 +1,5 @@
-import { type Category, type Prisma } from "@prisma/client";
+import { type Category } from "@prisma/client";
+import { unstable_cache } from "next/cache";
 import { cookies } from "next/headers";
 import prismaClient from "@/lib/prisma-client";
 import pageMetadata from "../pageMetadata";
@@ -19,23 +20,26 @@ type CategoryWithCount = Category & {
 
 const MOVIE_CATEGORIES = ["オモコロチャンネル", "ふっくらすずめクラブ"];
 const RADIO_CATEGORIES = ["限定ラジオ", "ラジオ"];
-const getCategories = async (
-  where: Prisma.CategoryWhereInput,
-): Promise<CategoryWithCount[]> => {
-  const categories = await prismaClient.category.findMany({
-    include: {
-      _count: {
-        select: { articles: true },
+// The page itself stays dynamic: it reads the cookies so the categories the
+// reader hides never show up, even for a moment. The counts are the same for
+// everyone, so a cache holds them and the cookies pick from it. The scrape job
+// calls revalidatePath, which drops this cache too.
+const getCategories = unstable_cache(
+  async (): Promise<CategoryWithCount[]> =>
+    prismaClient.category.findMany({
+      include: {
+        _count: {
+          select: { articles: true },
+        },
       },
-    },
-    orderBy: {
-      name: "asc",
-    },
-    where,
-  });
-
-  return categories;
-};
+      orderBy: {
+        name: "asc",
+      },
+    }),
+  ["categories-with-count"],
+  // 12 時間
+  { revalidate: 43200 },
+);
 
 export default async function Page(): Promise<React.JSX.Element> {
   const cookieStore = await cookies();
@@ -46,11 +50,10 @@ export default async function Page(): Promise<React.JSX.Element> {
     ...(isNotMovie ? MOVIE_CATEGORIES : []),
     ...(isNotRadio ? RADIO_CATEGORIES : []),
   ];
-  const where: Prisma.CategoryWhereInput = {
-    ...(isNotOnigiri ? { isOnigiri: false } : {}),
-    ...(excludeNames.length > 0 ? { name: { notIn: excludeNames } } : {}),
-  };
-  const categories = await getCategories(where);
+  const categories = (await getCategories()).filter(
+    ({ isOnigiri, name }) =>
+      !(isNotOnigiri && isOnigiri) && !excludeNames.includes(name),
+  );
 
   return <CategoryComponent categories={categories} />;
 }
