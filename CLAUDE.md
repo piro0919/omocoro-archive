@@ -22,6 +22,10 @@ This is an unofficial archive site for Omocoro (おもこロ), a Japanese comedy
 - `npm run type-check` - Run TypeScript type checking (use this for type checking)
 - `npm run prettier` - Format code with Prettier
 
+### Testing
+
+- `npm test` - Run the unit tests (Node's test runner through tsx). They need the generated Prisma Client, not a database
+
 ### Database Operations
 
 - `npm run migrate:create -- --name [migration_name]` - Create new migration
@@ -111,6 +115,9 @@ Uses conventional commits with additional rules:
 
 - React Strict Mode is disabled for compatibility
 - Images go through next/image (remotePatterns for omocoro.jp). Vercel bills each source image × width as one transformation, so `deviceSizes` / `imageSizes` in `next.config.ts` are cut to the widths the layout needs (thumbnails are 800px wide at the source). Turning optimisation off would make browsers hotlink omocoro.jp directly; the old `/api/proxy` existed to get around its hotlink protection, so keep fetching through Vercel
+- The top page bakes the newest 24 articles and the total count into its static HTML, and the browser does not ask the API for them again. `scrape-newposts` calls `revalidatePath("/", "layout")` after storing articles; anything else that changes articles has to do the same, or the page stays old for up to 12 hours
+- Everything that pages through articles orders by `buildArticleOrderBy` (`src/lib/article-filters`). Articles have a date and no time, so `publishedAt` alone does not settle the order within a day
+- Noto Sans JP comes in about 120 files, and the browser downloads the ones a page's characters fall in (about 30 files, 650KB for the top page). `content-visibility: auto` on the cards did not reduce that: Chrome starts drawing about 1.5 screens ahead, which covers nearly all 24 cards on a phone, and the estimated heights shifted the layout (CLS 0.04 to 0.16)
 - Uses React 19 with backwards compatibility overrides
 - Service worker disabled in development mode
 - PWA installability supported with proper manifest

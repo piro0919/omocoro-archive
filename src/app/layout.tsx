@@ -8,7 +8,15 @@ import { type JSX, type ReactNode } from "react";
 import "react-toggle/style.css";
 import Layout from "./_components/Layout";
 
-const notoSansJP = NotoSansJP({ subsets: ["latin"] });
+// Preloading covers the Latin file alone, and it does not even save that one:
+// on Vercel the CSS comes out of the build cache with the `?dpl=` of an older
+// deployment, so its URL differs from the preload's and the browser downloads
+// the file twice. The Japanese files load from the CSS either way.
+const notoSansJP = NotoSansJP({
+  fallback: ["sans-serif"],
+  preload: false,
+  subsets: ["latin"],
+});
 const APP_NAME = "オモコロアーカイブ";
 const APP_DEFAULT_TITLE = "オモコロアーカイブ";
 const APP_TITLE_TEMPLATE = "%s | オモコロアーカイブ";

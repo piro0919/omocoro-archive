@@ -1,17 +1,36 @@
 "use client";
-import { type Article, type Category, type Writer } from "@prisma/client";
 import { useGetCookie } from "cookies-next/client";
-import { format } from "date-fns";
-import Image from "next/image";
 import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import queryString from "query-string";
-import React, { useEffect, useMemo, useRef } from "react";
+import React, {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { TailSpin } from "react-loader-spinner";
 import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 import fetcher from "@/lib/fetcher";
+import ArticleCard, { type ArticleWithRelations } from "../ArticleCard";
 import styles from "./style.module.css";
 
+type ArticlesQuery = {
+  category: string;
+  from: string;
+  isNotMovie: string;
+  isNotOnigiri: string;
+  isNotRadio: string;
+  keyword: string;
+  order: string;
+  to: string;
+  writer: string;
+};
+
+const PAGE_SIZE = 24;
+// Phones show about eight cards at once, desktops about two rows of four or five.
+const ABOVE_FOLD_COUNT = 8;
 const getArticlesKey =
   ({
     category,
@@ -23,20 +42,10 @@ const getArticlesKey =
     order,
     to,
     writer,
-  }: {
-    category: string;
-    from: string;
-    isNotMovie: string;
-    isNotOnigiri: string;
-    isNotRadio: string;
-    keyword: string;
-    order: string;
-    to: string;
-    writer: string;
-  }) =>
+  }: ArticlesQuery) =>
   (
     pageIndex: number,
-    previousPageData: (Article & { category: Category; writers: Writer[] })[],
+    previousPageData: ArticleWithRelations[] | null,
   ): null | string => {
     if (previousPageData && !previousPageData.length) {
       return null;
@@ -50,7 +59,7 @@ const getArticlesKey =
         isNotOnigiri,
         isNotRadio,
         keyword,
-        limit: 24,
+        limit: PAGE_SIZE,
         order,
         page: pageIndex,
         to,
@@ -69,16 +78,7 @@ const getArticlesCountKey =
     keyword,
     to,
     writer,
-  }: {
-    category: string;
-    from: string;
-    isNotMovie: string;
-    isNotOnigiri: string;
-    isNotRadio: string;
-    keyword: string;
-    to: string;
-    writer: string;
-  }) =>
+  }: Omit<ArticlesQuery, "order">) =>
   (): null | string => {
     return queryString.stringifyUrl({
       query: {
@@ -94,12 +94,173 @@ const getArticlesCountKey =
       url: "/api/articles/count",
     });
   };
+// The query the server ran to bake the first page into the HTML.
+const INITIAL_QUERY: ArticlesQuery = {
+  category: "",
+  from: "",
+  isNotMovie: "false",
+  isNotOnigiri: "false",
+  isNotRadio: "false",
+  keyword: "",
+  order: "desc",
+  to: "",
+  writer: "",
+};
+const INITIAL_KEY = getArticlesKey(INITIAL_QUERY)(0, null);
 
-export type AppProps = Readonly<{
-  initialArticles: (Article & { category: Category; writers: Writer[] })[];
+type AppViewProps = Readonly<{
+  articles: ArticleWithRelations[];
+  articlesCount: number;
+  category: string;
+  isCompleted: boolean;
+  isSpinning: boolean;
+  onCategoryClick: (name: string) => void;
+  onOrderChange: (order: "asc" | "desc") => void;
+  onWriterClick: (name: string) => void;
+  order: "asc" | "desc";
+  sentinelRef?: RefObject<HTMLDivElement | null>;
+  writer: string;
 }>;
 
-export default function App({ initialArticles }: AppProps): React.JSX.Element {
+function AppView({
+  articles,
+  articlesCount,
+  category,
+  isCompleted,
+  isSpinning,
+  onCategoryClick,
+  onOrderChange,
+  onWriterClick,
+  order,
+  sentinelRef,
+  writer,
+}: AppViewProps): React.JSX.Element {
+  return (
+    <div className={styles.container}>
+      <div className={styles.header}>
+        <div className={styles.texts}>
+          {isSpinning ? (
+            <TailSpin
+              color="#fe0000"
+              height={24}
+              radius="2"
+              visible={true}
+              width={24}
+            />
+          ) : null}
+          <div
+            className={styles.count}
+          >{`${articlesCount.toLocaleString()}件`}</div>
+          <div className={styles.metaButtons}>
+            {category ? (
+              <button
+                onClick={() => {
+                  onCategoryClick(category);
+                }}
+                className={styles.button}
+              >
+                {category}
+              </button>
+            ) : null}
+            {writer ? (
+              <button
+                onClick={() => {
+                  onWriterClick(writer);
+                }}
+                className={styles.button}
+              >
+                {writer}
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <div className={styles.buttons}>
+          <button
+            onClick={() => {
+              onOrderChange("desc");
+            }}
+            className={styles.button}
+            disabled={order === "desc"}
+          >
+            新しい順
+          </button>
+          <button
+            onClick={() => {
+              onOrderChange("asc");
+            }}
+            className={styles.button}
+            disabled={order === "asc"}
+          >
+            古い順
+          </button>
+        </div>
+      </div>
+      <ul className={styles.list}>
+        {articles.map((article, index) => (
+          <ArticleCard
+            article={article}
+            isAboveFold={index < ABOVE_FOLD_COUNT}
+            key={article.id}
+            onCategoryClick={onCategoryClick}
+            onWriterClick={onWriterClick}
+          />
+        ))}
+      </ul>
+      <div aria-hidden="true" ref={sentinelRef} />
+      {isCompleted ? (
+        <p className={styles.completed}>すべての記事を読み込みました</p>
+      ) : (
+        <TailSpin
+          color="#fe0000"
+          height={24}
+          radius="2"
+          visible={true}
+          width={24}
+        />
+      )}
+    </div>
+  );
+}
+
+export type AppProps = Readonly<{
+  initialArticles: ArticleWithRelations[];
+  initialArticlesCount: number;
+}>;
+
+const doNothing = (): void => {};
+
+/**
+ * What App draws for a plain `/`, without reading the query string. It keeps to
+ * the font the browser shows while Noto Sans JP is on its way. The Japanese font
+ * is some thirty files for this list, and browsers fetch fonts before scripts, so
+ * asking for it here would hold back the header and the buttons on a slow line.
+ */
+export function AppFallback({
+  initialArticles,
+  initialArticlesCount,
+}: AppProps): React.JSX.Element {
+  return (
+    <div className={styles.fallback}>
+      <AppView
+        articles={initialArticles}
+        articlesCount={initialArticlesCount}
+        category=""
+        isCompleted={initialArticles.length < PAGE_SIZE}
+        isSpinning={false}
+        onCategoryClick={doNothing}
+        onOrderChange={doNothing}
+        onWriterClick={doNothing}
+        order="desc"
+        writer=""
+      />
+    </div>
+  );
+}
+
+export default function App({
+  initialArticles,
+  initialArticlesCount,
+}: AppProps): React.JSX.Element {
   const [category, setCategory] = useQueryState(
     "category",
     parseAsString
@@ -125,47 +286,54 @@ export default function App({ initialArticles }: AppProps): React.JSX.Element {
   const isNotOnigiri = getCookie("is-not-onigiri");
   const isNotMovie = getCookie("is-not-movie");
   const isNotRadio = getCookie("is-not-radio");
+  const query = {
+    category,
+    from,
+    isNotMovie: isNotMovie ?? "false",
+    isNotOnigiri: isNotOnigiri ?? "false",
+    isNotRadio: isNotRadio ?? "false",
+    keyword,
+    order,
+    to,
+    writer,
+  };
+  const isInitialQuery = getArticlesKey(query)(0, null) === INITIAL_KEY;
+  // SWR asks for the first page again along with the second one, because
+  // fallbackData never reaches its cache. The server already sent that page.
+  const fetchArticles = useCallback(
+    async (url: string): Promise<ArticleWithRelations[]> =>
+      url === INITIAL_KEY ? initialArticles : fetcher(url),
+    [initialArticles],
+  );
   const {
     data: articles = [],
     isLoading,
     isValidating,
     setSize,
     size,
-  } = useSWRInfinite<(Article & { category: Category; writers: Writer[] })[]>(
-    getArticlesKey({
-      category,
-      from,
-      isNotMovie: isNotMovie ?? "false",
-      isNotOnigiri: isNotOnigiri ?? "false",
-      isNotRadio: isNotRadio ?? "false",
-      keyword,
-      order,
-      to,
-      writer,
-    }),
-    fetcher,
+  } = useSWRInfinite<ArticleWithRelations[]>(
+    getArticlesKey(query),
+    fetchArticles,
     {
+      fallbackData: isInitialQuery ? [initialArticles] : undefined,
       revalidateFirstPage: false,
+      revalidateOnMount: isInitialQuery ? false : undefined,
     },
   );
   const { data: articlesCount = 0 } = useSWR<number>(
-    getArticlesCountKey({
-      category,
-      from,
-      isNotMovie: isNotMovie ?? "false",
-      isNotOnigiri: isNotOnigiri ?? "false",
-      isNotRadio: isNotRadio ?? "false",
-      keyword,
-      to,
-      writer,
-    }),
+    getArticlesCountKey(query),
+    {
+      fallbackData: isInitialQuery ? initialArticlesCount : undefined,
+      revalidateOnMount: isInitialQuery ? false : undefined,
+    },
   );
   const flatArticles = useMemo(() => articles.flat(), [articles]);
   const isLoadingMore =
     isLoading || (size > 0 && articles[size - 1] === undefined);
   const lastPage = articles.at(-1);
   const reachedEnd =
-    lastPage !== undefined && (lastPage.length === 0 || lastPage.length < 24);
+    lastPage !== undefined &&
+    (lastPage.length === 0 || lastPage.length < PAGE_SIZE);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -191,146 +359,38 @@ export default function App({ initialArticles }: AppProps): React.JSX.Element {
     };
   }, [isLoadingMore, reachedEnd, setSize]);
 
+  const handleCategoryClick = useCallback(
+    (name: string): void => {
+      void setCategory((current) => (current === name ? null : name));
+    },
+    [setCategory],
+  );
+  const handleWriterClick = useCallback(
+    (name: string): void => {
+      void setWriter((current) => (current === name ? null : name));
+    },
+    [setWriter],
+  );
+
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <div className={styles.texts}>
-          {isLoading || isValidating ? (
-            <TailSpin
-              color="#fe0000"
-              height={24}
-              radius="2"
-              visible={true}
-              width={24}
-            />
-          ) : null}
-          <div
-            className={styles.count}
-          >{`${articlesCount.toLocaleString()}件`}</div>
-          <div className={styles.metaButtons}>
-            {category ? (
-              <button
-                onClick={() => {
-                  setCategory(null);
-                }}
-                className={styles.button}
-              >
-                {category}
-              </button>
-            ) : null}
-            {writer ? (
-              <button
-                onClick={() => {
-                  setWriter(null);
-                }}
-                className={styles.button}
-              >
-                {writer}
-              </button>
-            ) : null}
-          </div>
-        </div>
-        <div className={styles.buttons}>
-          <button
-            onClick={() => {
-              setOrder("desc");
-            }}
-            className={styles.button}
-            disabled={order === "desc"}
-          >
-            新しい順
-          </button>
-          <button
-            onClick={() => {
-              setOrder("asc");
-            }}
-            className={styles.button}
-            disabled={order === "asc"}
-          >
-            古い順
-          </button>
-        </div>
-      </div>
-      <ul className={styles.list}>
-        {(flatArticles.length > 0 || !isValidating
+    <AppView
+      articles={
+        flatArticles.length > 0 || !isValidating
           ? flatArticles
           : initialArticles
-        ).map((article) => (
-          <li className={styles.item} key={article.id}>
-            <a
-              className={styles.link}
-              href={article.url}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              <div className={styles.thumbnail}>
-                <Image
-                  alt={article.title}
-                  className={styles.image}
-                  fill={true}
-                  /* 一覧は 250px 幅から敷き詰める。狭い画面ではカードの 35%。
-                     指定しないと画面幅ぶんの大きさで配られる。 */
-                  sizes="(width < 532px) 40vw, (width < 1024px) 50vw, 340px"
-                  src={article.thumbnail}
-                />
-              </div>
-              <div className={styles.detail}>
-                <div className={styles.title}>{article.title}</div>
-                <div className={styles.meta}>
-                  <div className={styles.metaButtons}>
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-
-                        setCategory(
-                          article.category.name === category
-                            ? null
-                            : article.category.name,
-                        );
-                      }}
-                      className={styles.category}
-                    >
-                      {article.category.name}
-                    </button>
-                    {article.writers
-                      .map((writer) => writer.name)
-                      .map((name) => (
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-
-                            setWriter(name === writer ? null : name);
-                          }}
-                          className={styles.writer}
-                          key={name}
-                        >
-                          {name}
-                        </button>
-                      ))}
-                  </div>
-                  <div className={styles.publishedAt}>
-                    {article.publishedAt
-                      ? format(article.publishedAt, "yyyy.MM.dd")
-                      : ""}
-                  </div>
-                </div>
-              </div>
-            </a>
-          </li>
-        ))}
-      </ul>
-      <div aria-hidden="true" ref={sentinelRef} />
-      {reachedEnd && !isValidating && !isLoading ? (
-        <p className={styles.completed}>すべての記事を読み込みました</p>
-      ) : (
-        <TailSpin
-          color="#fe0000"
-          height={24}
-          radius="2"
-          visible={true}
-          width={24}
-        />
-      )}
-    </div>
+      }
+      onOrderChange={(value) => {
+        void setOrder(value);
+      }}
+      articlesCount={articlesCount}
+      category={category}
+      isCompleted={reachedEnd && !isValidating && !isLoading}
+      isSpinning={isLoading || isValidating}
+      onCategoryClick={handleCategoryClick}
+      onWriterClick={handleWriterClick}
+      order={order}
+      sentinelRef={sentinelRef}
+      writer={writer}
+    />
   );
 }

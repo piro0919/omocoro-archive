@@ -1,5 +1,6 @@
 import * as cheerio from "cheerio";
 import { type Element } from "domhandler";
+import { revalidatePath } from "next/cache";
 import { type NextRequest, NextResponse } from "next/server";
 import sleep from "sleep-promise";
 import env from "@/env";
@@ -394,6 +395,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       newArticles,
       parsedArticles,
     };
+
+    // The top page trusts the articles baked into it and no longer asks the API
+    // for them again, so it has to be rebuilt when they change. A run that failed
+    // partway has still stored some. The other pages show counts from the same
+    // tables, hence every page and not `/` alone.
+    if (parsedArticles > 0) {
+      revalidatePath("/", "layout");
+    }
 
     if (runErrors.length > 0) {
       console.error("Scraping run failed:", { ...summary, errors: runErrors });
