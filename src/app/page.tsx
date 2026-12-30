@@ -1,5 +1,6 @@
 import { type Article, type Category, type Writer } from "@prisma/client";
 import { Suspense } from "react";
+import { buildArticleOrderBy } from "@/lib/article-filters";
 import prismaClient from "@/lib/prisma-client";
 import App from "./_components/App";
 
@@ -14,9 +15,7 @@ async function getArticles(): Promise<
       category: true,
       writers: true,
     },
-    orderBy: {
-      publishedAt: "desc" as const,
-    },
+    orderBy: buildArticleOrderBy("desc"),
     skip: 0,
     take: 24,
   });

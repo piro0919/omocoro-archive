@@ -123,3 +123,13 @@ export function parseOrder(searchParams: URLSearchParams): "asc" | "desc" {
 
   return value === "asc" ? "asc" : "desc";
 }
+
+// Articles carry a date without a time, so publishedAt alone leaves the order
+// within a day up to the database, and it can differ from one query to the
+// next: a page boundary inside a day then repeats or skips articles. The id
+// settles it. Every list that pages through articles has to use this.
+export function buildArticleOrderBy(
+  order: "asc" | "desc",
+): Prisma.ArticleOrderByWithRelationInput[] {
+  return [{ publishedAt: order }, { id: order }];
+}

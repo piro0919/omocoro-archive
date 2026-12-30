@@ -1,6 +1,7 @@
 import { type Article, type Category, type Writer } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 import {
+  buildArticleOrderBy,
   buildArticleWhere,
   parseOrder,
   parsePagination,
@@ -23,9 +24,7 @@ export async function GET(
       category: true,
       writers: true,
     },
-    orderBy: {
-      publishedAt: order,
-    },
+    orderBy: buildArticleOrderBy(order),
     skip,
     take,
     where: buildArticleWhere(params),
